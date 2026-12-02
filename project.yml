@@ -30,6 +30,31 @@ targets:
       - path: Resources/en.lproj
     info:
       path: Resources/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: ar
+        CFBundleDisplayName: سراجًا منيرًا
+        CFBundleLocalizations: [ar, en]
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: com.sirajmunira.app
+            CFBundleURLSchemes: [serag]
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSLocationWhenInUseUsageDescription: يحتاج تطبيق سراجًا منيرًا إلى موقعك الجغرافي لحساب مواقيت الصلاة بدقة وتحديد اتجاه القبلة.
+        UIBackgroundModes: [audio]
+        UILaunchScreen:
+          UIColorName: AccentColor
+        UIDesignRequiresCompatibility: false
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sirajmunira.app
