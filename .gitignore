@@ -1,0 +1,17 @@
+# Xcode
+build/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# XcodeGen
+*.xcodeproj
+
+# macOS
+.DS_Store
+
+# CI artifacts
+*.ipa
+Payload/
+build-full.log

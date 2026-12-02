@@ -1,0 +1,119 @@
+name: Build Serag iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*", "V*"]
+
+jobs:
+  build:
+    # Xcode 26+ (iOS 26 SDK) is REQUIRED for the native iOS 26 `glassEffect`
+    # Liquid Glass to be compiled into the binary. Two Xcode-26-capable images
+    # race: free-tier macos-15/26 provisioning intermittently hangs ~15 min and
+    # self-cancels, so whichever image boots first produces the IPA
+    # (fail-fast disabled on purpose).
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          BEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Selecting $BEST"
+          sudo xcode-select -s "$BEST/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Serag.xcodeproj \
+            -scheme Serag \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            > build-full.log 2>&1 || BUILD_FAILED=1
+
+          echo "===== ALL COMPILE ERRORS ====="
+          grep -E "error: " build-full.log | sort -u | head -100 || true
+          echo "=============================="
+
+          if [ "${BUILD_FAILED:-0}" = "1" ]; then
+            echo "BUILD FAILED"
+            exit 1
+          fi
+
+          APP="build/Build/Products/Release-iphoneos/Serag.app"
+          if [ ! -d "$APP" ]; then
+            echo "APP bundle not found at $APP"
+            exit 1
+          fi
+
+          echo "===== NATIVE GLASS CHECK ====="
+          # NOTE: BSD `strings` on macOS misses Swift metadata — grep the
+          # Mach-O directly with -a (binary-as-text), identical semantics on
+          # GNU and BSD grep.
+          GLASS_COUNT=$(LC_ALL=C grep -a -c "glassEffect" "$APP/Serag" || true)
+          echo "glassEffect occurrences in binary: $GLASS_COUNT"
+          if [ "$GLASS_COUNT" -eq 0 ]; then
+            echo "::error::Native iOS 26/27 glassEffect is NOT compiled into the binary (wrong Xcode — need Xcode 26+ with the iOS 26 SDK). Liquid Glass would not render on device."
+            exit 1
+          fi
+
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Serag-iOS-Unsigned.ipa Payload
+          ls -lh *.ipa
+
+      - name: Upload IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Serag-iOS-Unsigned-IPA-${{ matrix.runner }}
+          path: |
+            *.ipa
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release
+        if: always() && startsWith(github.ref, 'refs/tags/')
+        run: |
+          # Skip silently when the build produced no IPA.
+          ls *.ipa >/dev/null 2>&1 || { echo "No IPA produced — skipping release upload"; exit 0; }
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG exists — uploading IPA assets only (notes preserved)"
+            gh release upload "$TAG" *.ipa --clobber
+          else
+            gh release create "$TAG" *.ipa \
+              --title "Serag iOS $TAG" \
+              --notes "تطبيق سِراجًا مُنِيرًا — القرآن الكريم والتفسير الميسّر، تلاوات 18 قارئًا، موسوعة الأحاديث النبوية (الكتب الستة)، حصن المسلم والمسبحة الإلكترونية، مواقيت الصلاة وبوصلة القبلة، الإذاعة والبودكاست والفيديوهات، مجتمع سراج، والمساعد الذكي — Swift 6 / SwiftUI / Liquid Glass (iOS 26/27).
+
+ملف IPA غير موقّع — ثبّته عبر AltStore أو SideStore أو TrollStore أو Sideloadly." \
+              --latest
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
